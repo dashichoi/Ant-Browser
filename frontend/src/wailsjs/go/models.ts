@@ -728,6 +728,176 @@ export namespace backend {
 	}
 	
 	
+	export class BrowserProfileBatchCreateItem {
+	    index: number;
+	    profileId: string;
+	    profileName: string;
+	    proxyId: string;
+	    proxyMode: string;
+	    proxyGroupName: string;
+	    country: string;
+	    lang: string;
+	    timezone: string;
+	    localeError: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BrowserProfileBatchCreateItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.index = source["index"];
+	        this.profileId = source["profileId"];
+	        this.profileName = source["profileName"];
+	        this.proxyId = source["proxyId"];
+	        this.proxyMode = source["proxyMode"];
+	        this.proxyGroupName = source["proxyGroupName"];
+	        this.country = source["country"];
+	        this.lang = source["lang"];
+	        this.timezone = source["timezone"];
+	        this.localeError = source["localeError"];
+	    }
+	}
+	export class BrowserProfileBatchCreateOptions {
+	    count: number;
+	    namePrefix: string;
+	    nameStart: number;
+	    names: string[];
+	    coreId: string;
+	    groupId: string;
+	    tags: string[];
+	    keywords: string[];
+	    launchArgs: string[];
+	    memoryLimitMb: number;
+	    restoreLastSession: string;
+	    proxyMode: string;
+	    proxyIds: string[];
+	    proxyGroupName: string;
+	    proxyAssignMode: string;
+	    matchProxyLocale: boolean;
+	    fingerprints: string[][];
+	    fingerprintArgs: string[];
+	    randomizeSeed: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new BrowserProfileBatchCreateOptions(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.count = source["count"];
+	        this.namePrefix = source["namePrefix"];
+	        this.nameStart = source["nameStart"];
+	        this.names = source["names"];
+	        this.coreId = source["coreId"];
+	        this.groupId = source["groupId"];
+	        this.tags = source["tags"];
+	        this.keywords = source["keywords"];
+	        this.launchArgs = source["launchArgs"];
+	        this.memoryLimitMb = source["memoryLimitMb"];
+	        this.restoreLastSession = source["restoreLastSession"];
+	        this.proxyMode = source["proxyMode"];
+	        this.proxyIds = source["proxyIds"];
+	        this.proxyGroupName = source["proxyGroupName"];
+	        this.proxyAssignMode = source["proxyAssignMode"];
+	        this.matchProxyLocale = source["matchProxyLocale"];
+	        this.fingerprints = source["fingerprints"];
+	        this.fingerprintArgs = source["fingerprintArgs"];
+	        this.randomizeSeed = source["randomizeSeed"];
+	    }
+	}
+	export class BrowserProfileBatchCreateResult {
+	    total: number;
+	    created: BrowserProfileBatchCreateItem[];
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BrowserProfileBatchCreateResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.total = source["total"];
+	        this.created = this.convertValues(source["created"], BrowserProfileBatchCreateItem);
+	        this.message = source["message"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class BrowserProfileBatchDeleteItem {
+	    profileId: string;
+	    profileName: string;
+	    ok: boolean;
+	    skipped: boolean;
+	    reason: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BrowserProfileBatchDeleteItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.profileId = source["profileId"];
+	        this.profileName = source["profileName"];
+	        this.ok = source["ok"];
+	        this.skipped = source["skipped"];
+	        this.reason = source["reason"];
+	    }
+	}
+	export class BrowserProfileBatchDeleteResult {
+	    total: number;
+	    deleted: number;
+	    skipped: number;
+	    failed: number;
+	    items: BrowserProfileBatchDeleteItem[];
+	
+	    static createFrom(source: any = {}) {
+	        return new BrowserProfileBatchDeleteResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.total = source["total"];
+	        this.deleted = source["deleted"];
+	        this.skipped = source["skipped"];
+	        this.failed = source["failed"];
+	        this.items = this.convertValues(source["items"], BrowserProfileBatchDeleteItem);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class CookieInfo {
 	    name: string;
 	    value: string;

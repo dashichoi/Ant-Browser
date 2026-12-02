@@ -2,7 +2,6 @@ import { Button, FormItem, Input, Modal, Select, Switch, Textarea } from '../../
 import type { BrowserProxy } from '../../types'
 import {
   CHAIN_QUICK_IMPORT_TEMPLATE,
-  DIRECT_QUICK_IMPORT_TEMPLATE,
   DIRECT_PROXY_PROTOCOL_OPTIONS,
   type ChainImportForm,
   type DirectImportForm,
@@ -52,6 +51,12 @@ interface ProxyPoolImportModalProps {
   onFillDirectTemplate: () => void
   onCopyDirectTemplate: () => void
   onDirectImportFormChange: (patch: Partial<DirectImportForm>) => void
+  /** 导入后检测出口地区（仅 HTTP / SOCKS5 文本导入） */
+  importVerifyCountry: boolean
+  onImportVerifyCountryChange: (next: boolean) => void
+  /** 只保留命中的国家（如 AU / 澳大利亚），留空表示全部保留 */
+  importCountryFilter: string
+  onImportCountryFilterChange: (next: string) => void
 }
 
 const importModeTabs: Array<{ value: ProxyImportMode; label: string; hint: string }> = [
@@ -103,6 +108,10 @@ export function ProxyPoolImportModal({
   onFillDirectTemplate,
   onCopyDirectTemplate,
   onDirectImportFormChange,
+  importVerifyCountry,
+  onImportVerifyCountryChange,
+  importCountryFilter,
+  onImportCountryFilterChange,
 }: ProxyPoolImportModalProps) {
   return (
     <Modal
@@ -242,12 +251,12 @@ export function ProxyPoolImportModal({
                 />
               </FormItem>
             </div>
-            <FormItem label="文本辅助（可选）" hint="支持单个 JSON、JSON 数组，或多行 http:// / https:// / socks5://，每行一个">
+            <FormItem label="文本辅助（可选）" hint="支持 JSON / JSON 数组 / 多行 socks5://user:pass@host:port；也支持 host:port:user:pass 与 host:port（无协议头按 SOCKS5）">
               <Textarea
                 value={directImportText}
                 onChange={(event) => onDirectImportTextChange(event.target.value)}
                 rows={8}
-                placeholder={DIRECT_QUICK_IMPORT_TEMPLATE}
+                placeholder={`46.203.103.254:6281:user:pass\n46.203.103.46:6073:user:pass\n\n或\n\nsocks5://user:pass@46.203.103.254:6281`}
               />
               <div className="mt-2 flex gap-2">
                 <Button size="sm" variant="secondary" onClick={onFillDirectTemplate}>
@@ -264,6 +273,26 @@ export function ProxyPoolImportModal({
                 留空则按上方表单导入；有内容则点击“解析”按文本直接导入，可批量。
               </p>
             </FormItem>
+            <div className="rounded-lg border border-[var(--color-border-default)] px-3 py-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm text-[var(--color-text-primary)]">导入后检测出口地区</p>
+                  <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
+                    逐个探测真实出口 IP 与所属国家；勾选下方筛选后只保留命中节点
+                  </p>
+                </div>
+                <Switch checked={importVerifyCountry} onChange={onImportVerifyCountryChange} />
+              </div>
+              {importVerifyCountry && (
+                <FormItem label="只保留这些国家（留空＝全部保留）" hint="支持 AU / Australia / 澳大利亚，逗号分隔多个">
+                  <Input
+                    value={importCountryFilter}
+                    onChange={(event) => onImportCountryFilterChange(event.target.value)}
+                    placeholder="例如：AU"
+                  />
+                </FormItem>
+              )}
+            </div>
           </div>
         )}
         {importMode === 'chain' && (

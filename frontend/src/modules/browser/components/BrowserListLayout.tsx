@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Archive, CheckCircle, ChevronRight, ChevronUp, Edit2, LayoutGrid, List, Play, Plus, RefreshCw, Sliders, Star, Trash2, Upload, XCircle } from 'lucide-react'
+import { Archive, CheckCircle, ChevronRight, ChevronUp, Edit2, Layers, LayoutGrid, List, Play, Plus, RefreshCw, Sliders, Star, Trash2, Upload, XCircle } from 'lucide-react'
 
 import { Button, Card, FormItem, Input, Modal, Switch, Table, Textarea } from '../../../shared/components'
 import type { TableColumn } from '../../../shared/components/Table'
@@ -28,6 +28,7 @@ interface BrowserListHeaderProps {
   onOpenTrash: () => void
   onImportProfiles: () => void
   importingProfiles?: boolean
+  onOpenBatchCreate: () => void
   onViewModeChange: (next: BrowserViewMode) => void
 }
 
@@ -49,6 +50,7 @@ export function BrowserListHeader({
   onOpenTrash,
   onImportProfiles,
   importingProfiles = false,
+  onOpenBatchCreate,
   onViewModeChange,
 }: BrowserListHeaderProps) {
   const statItems = [
@@ -128,6 +130,9 @@ export function BrowserListHeader({
           </div>
 
           <span className="mx-1 hidden h-5 w-px bg-[var(--color-border-muted)] sm:block" />
+          <Button variant="secondary" size="sm" onClick={onOpenBatchCreate} title="批量创建实例：按数量或粘贴账号，自动分配代理池">
+            <Layers className="w-4 h-4" />批量创建
+          </Button>
           <Link to="/browser/edit/new" className="shrink-0">
             <Button size="sm">
               <Play className="w-4 h-4" />新建配置

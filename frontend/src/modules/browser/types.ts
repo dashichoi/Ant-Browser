@@ -589,3 +589,81 @@ export interface BrowserGroupWithCount extends BrowserGroup {
   instanceCount: number
 }
 
+/** 批量创建时多个实例共享同一批代理时的分配方式 */
+export type BrowserProxyAssignMode = 'round_robin' | 'sequential'
+
+/** 批量创建的代理来源：固定代理池 / 动态代理分组 / 直连 */
+export type BrowserBatchProxyMode = 'fixed' | 'dynamic' | 'direct'
+
+export interface BrowserProfileBatchCreateOptions {
+  /** 要创建的实例数量（未提供 names 时生效） */
+  count: number
+  /** 名称前缀，实例名 = 前缀 + 补零序号 */
+  namePrefix: string
+  /** 起始序号 */
+  nameStart: number
+  /** 粘贴的账号列表，一行一个名称；非空时优先于 count / namePrefix / nameStart */
+  names?: string[]
+  coreId: string
+  groupId?: string
+  tags?: string[]
+  keywords?: string[]
+  launchArgs?: string[]
+  memoryLimitMb?: number
+  restoreLastSession?: string
+  proxyMode: BrowserBatchProxyMode | string
+  /** proxyMode=fixed 时参与分配的代理 ID（可重复分配） */
+  proxyIds?: string[]
+  /** proxyMode=dynamic 时绑定的代理池分组名 */
+  proxyGroupName?: string
+  /** round_robin（交替）/ sequential（连续） */
+  proxyAssignMode?: BrowserProxyAssignMode | string
+  /** 是否按代理出口国家自动改写指纹的语言 / 时区 */
+  matchProxyLocale?: boolean
+  /** 每个实例一套完整指纹参数（由前端随机生成 persona + 种子） */
+  fingerprints?: string[][]
+  /** 未提供 fingerprints 时的基准指纹参数 */
+  fingerprintArgs?: string[]
+  /** 未提供 fingerprints 时是否逐个更换随机种子 */
+  randomizeSeed?: boolean
+}
+
+export interface BrowserProfileBatchCreateItem {
+  index: number
+  profileId: string
+  profileName: string
+  proxyId: string
+  proxyMode: string
+  proxyGroupName: string
+  /** 代理出口国家（开启地区匹配时有值） */
+  country?: string
+  /** 实际写入指纹的语言 */
+  lang?: string
+  /** 实际写入指纹的时区 */
+  timezone?: string
+  /** 地区匹配失败原因 */
+  localeError?: string
+}
+
+export interface BrowserProfileBatchCreateResult {
+  total: number
+  created: BrowserProfileBatchCreateItem[]
+  message: string
+}
+
+export interface BrowserProfileBatchDeleteItem {
+  profileId: string
+  profileName: string
+  ok: boolean
+  skipped: boolean
+  reason: string
+}
+
+export interface BrowserProfileBatchDeleteResult {
+  total: number
+  deleted: number
+  skipped: number
+  failed: number
+  items: BrowserProfileBatchDeleteItem[]
+}
+

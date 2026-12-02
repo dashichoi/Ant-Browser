@@ -182,8 +182,8 @@ export function BrowserListDialogs({
       >
         <div className="text-sm text-[var(--color-text-secondary)]">
           {deleteConfirm.mode === 'batch'
-            ? `确定将选中的 ${deleteConfirm.count} 个实例移入回收站？3 天内可恢复。`
-            : `确定将实例「${deleteConfirm.profileName || '未命名实例'}」移入回收站？3 天内可恢复。`}
+            ? `确定将选中的 ${deleteConfirm.count} 个实例移入回收站？运行中的实例会先被停止，3 天内可恢复。`
+            : `确定将实例「${deleteConfirm.profileName || '未命名实例'}」移入回收站？运行中的实例会先被停止，3 天内可恢复。`}
         </div>
       </Modal>
 

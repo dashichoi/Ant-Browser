@@ -130,6 +130,7 @@ export function ProxyPoolPage() {
     importDnsServers, importNamePrefix, importGroupName, chainImportText, directImportText,
     chainImportForm, directImportForm, previewModalOpen, setPreviewModalOpen, previewList, removedPreviewProxyNames,
     importing, fetchingImportUrl, canParseImport, setImportText, setImportDnsServers,
+    importVerifyCountry, setImportVerifyCountry, importCountryFilter, setImportCountryFilter,
     setImportNamePrefix, setImportGroupName, setImportFetchProxyId, setChainImportText, setDirectImportText,
     setChainImportForm, setDirectImportForm, handleRemovePreviewProxy, updateChainImportHop,
     handleImportModeChange, handleFillChainTemplate, handleFillDirectTemplate, handleCopyChainTemplate,
@@ -555,6 +556,10 @@ export function ProxyPoolPage() {
         onFillDirectTemplate={handleFillDirectTemplate}
         onCopyDirectTemplate={() => void handleCopyDirectTemplate()}
         onDirectImportFormChange={(patch) => setDirectImportForm((prev) => ({ ...prev, ...patch }))}
+        importVerifyCountry={importVerifyCountry}
+        onImportVerifyCountryChange={setImportVerifyCountry}
+        importCountryFilter={importCountryFilter}
+        onImportCountryFilterChange={setImportCountryFilter}
       />
 
       <ProxyPoolPreviewModal

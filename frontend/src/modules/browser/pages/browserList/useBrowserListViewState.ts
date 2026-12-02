@@ -1,7 +1,42 @@
 ﻿import { useEffect, useMemo, useState } from 'react'
-import type { BrowserCore, BrowserProfile } from '../../types'
+import type { BrowserCore, BrowserGroupWithCount, BrowserProfile, BrowserProxy } from '../../types'
 import { EMPTY_FILTERS, type InstanceFilters } from '../../components/InstanceFilterBar'
 import type { BrowserViewMode } from '../../components/BrowserListLayout'
+
+/**
+ * 清掉指向「已不存在实体」的筛选值。
+ * 典型场景：代理被重新导入后 proxyId 变了，localStorage 里残留旧 id，
+ * 原生 select 找不到对应 option 时会显示「全部代理」，于是表现为
+ * 「筛选栏看起来是空的，但列表永远是 0 条」。
+ */
+export function resolveActiveFilters(
+  filters: InstanceFilters,
+  proxies: BrowserProxy[],
+  groups: BrowserGroupWithCount[],
+  cores: BrowserCore[],
+  allTags: string[],
+): InstanceFilters {
+  const proxyId = filters.proxyId && filters.proxyId !== '__none__'
+    && !proxies.some((proxy) => proxy.proxyId === filters.proxyId)
+    ? ''
+    : filters.proxyId
+  const groupId = filters.groupId && filters.groupId !== '__ungrouped__'
+    && !groups.some((group) => group.groupId === filters.groupId)
+    ? ''
+    : filters.groupId
+  const coreId = filters.coreId && !cores.some((core) => core.coreId === filters.coreId)
+    ? ''
+    : filters.coreId
+  const tagSet = new Set(allTags)
+  const tags = filters.tags.size > 0 && Array.from(filters.tags).some((tag) => !tagSet.has(tag))
+    ? new Set(Array.from(filters.tags).filter((tag) => tagSet.has(tag)))
+    : filters.tags
+
+  if (proxyId === filters.proxyId && groupId === filters.groupId && coreId === filters.coreId && tags === filters.tags) {
+    return filters
+  }
+  return { ...filters, proxyId, groupId, coreId, tags }
+}
 
 export const resolveProfileStatus = (running: boolean, debugReady: boolean, starting: boolean, stopping: boolean, lastError = '') => {
   if (starting) {
@@ -68,7 +103,9 @@ export function useBrowserListDerived(
   cores: BrowserCore[],
   filters: InstanceFilters,
   startingIds: Set<string>,
-  stoppingIds: Set<string>
+  stoppingIds: Set<string>,
+  proxies: BrowserProxy[] = [],
+  groups: BrowserGroupWithCount[] = [],
 ) {
   const runningCount = useMemo(() => profiles.filter(profile => profile.running).length, [profiles])
   const allTags = useMemo(() => {
@@ -111,23 +148,24 @@ export function useBrowserListDerived(
   )
 
   const filteredProfiles = useMemo(() => {
-    const unifiedKeyword = filters.keyword || filters.kwSearch
+    const active = resolveActiveFilters(filters, proxies, groups, cores, allTags)
+    const unifiedKeyword = active.keyword || active.kwSearch
     return profiles.filter(profile => {
-      if (filters.groupId === '__ungrouped__' && profile.groupId) return false
-      if (filters.groupId && filters.groupId !== '__ungrouped__' && profile.groupId !== filters.groupId) return false
+      if (active.groupId === '__ungrouped__' && profile.groupId) return false
+      if (active.groupId && active.groupId !== '__ungrouped__' && profile.groupId !== active.groupId) return false
       if (unifiedKeyword && !matchesProfileKeyword(profile, unifiedKeyword)) return false
-      if (filters.status === 'running' && !profile.running) return false
-      if (filters.status === 'stopped' && profile.running) return false
-      if (filters.proxyId === '__none__' && (profile.proxyId || profile.proxyConfig)) return false
-      if (filters.proxyId && filters.proxyId !== '__none__' && profile.proxyId !== filters.proxyId) return false
-      if (filters.coreId) {
+      if (active.status === 'running' && !profile.running) return false
+      if (active.status === 'stopped' && profile.running) return false
+      if (active.proxyId === '__none__' && (profile.proxyId || profile.proxyConfig)) return false
+      if (active.proxyId && active.proxyId !== '__none__' && profile.proxyId !== active.proxyId) return false
+      if (active.coreId) {
         const effectiveCore = resolveProfileCore(profile)
-        if (!effectiveCore || effectiveCore.coreId !== filters.coreId) return false
+        if (!effectiveCore || effectiveCore.coreId !== active.coreId) return false
       }
-      if (filters.tags.size > 0 && !profile.tags?.some(tag => filters.tags.has(tag))) return false
+      if (active.tags.size > 0 && !profile.tags?.some(tag => active.tags.has(tag))) return false
       return true
     }).sort((a, b) => naturalCompare(a.profileName, b.profileName))
-  }, [profiles, filters, defaultCore, cores])
+  }, [profiles, filters, defaultCore, cores, proxies, groups, allTags])
 
   return {
     runningCount,

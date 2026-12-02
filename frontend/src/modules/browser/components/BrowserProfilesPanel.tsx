@@ -95,6 +95,10 @@ interface BrowserProfilesPanelProps {
   onOpenCopy: (profile: BrowserProfile) => void
   onOpenProxyPicker: (profile: BrowserProfile) => void
   onDelete: (profileId: string) => void
+  /** 列表为空时的提示文案（区分「一个实例都没有」和「筛选没命中」） */
+  emptyText?: string
+  /** 因筛选导致空列表时展示「清除筛选」 */
+  onClearFilters?: () => void
 }
 
 const formatTime = (value?: string) => {
@@ -605,6 +609,8 @@ export function BrowserProfilesPanel({
   onOpenCopy,
   onOpenProxyPicker,
   onDelete,
+  emptyText,
+  onClearFilters,
 }: BrowserProfilesPanelProps) {
   const { now, speedResultMaxAgeMs } = useProxySpeedFreshness()
 
@@ -769,7 +775,12 @@ export function BrowserProfilesPanel({
       {loading ? (
         <div className="flex items-center justify-center py-10 text-sm text-[var(--color-text-muted)]">加载中...</div>
       ) : profiles.length === 0 ? (
-        <div className="flex items-center justify-center py-10 text-sm text-[var(--color-text-muted)]">暂无数据</div>
+        <div className="flex flex-col items-center justify-center gap-2 py-10 text-sm text-[var(--color-text-muted)]">
+          <span>{emptyText || '暂无数据'}</span>
+          {onClearFilters && (
+            <Button size="sm" variant="secondary" onClick={onClearFilters}>清除筛选</Button>
+          )}
+        </div>
       ) : viewMode === 'table' ? (
         <Table
           columns={columns}

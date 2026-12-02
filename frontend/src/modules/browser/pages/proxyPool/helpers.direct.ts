@@ -85,6 +85,111 @@ export function parseDirectProxyURL(raw: string): DirectImportForm {
   }
 }
 
+/**
+ * 解析不带协议头的简写行，统一按 SOCKS5 处理：
+ *   host:port
+ *   host:port:user:pass
+ *   user:pass@host:port
+ */
+function parseInlineProxyLine(line: string): DirectImportForm {
+  const trimmed = line.trim()
+  if (!trimmed) {
+    throw new Error('代理行为空')
+  }
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed)) {
+    return parseDirectProxyURL(trimmed)
+  }
+
+  const build = (server: string, portText: string, username = '', password = ''): DirectImportForm => {
+    const host = server.trim().replace(/^\[(.*)\]$/, '$1')
+    const port = Number(portText)
+    if (!host) {
+      throw new Error(`代理行缺少主机名: ${trimmed}`)
+    }
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      throw new Error(`代理行端口无效: ${trimmed}`)
+    }
+    return {
+      proxyName: '',
+      protocol: 'socks5',
+      server: host,
+      port: String(port),
+      username,
+      password,
+    }
+  }
+
+  const atIndex = trimmed.lastIndexOf('@')
+  if (atIndex > 0) {
+    const auth = trimmed.slice(0, atIndex)
+    const hostPort = trimmed.slice(atIndex + 1).split(':')
+    if (hostPort.length < 2) {
+      throw new Error(`代理行格式无效: ${trimmed}`)
+    }
+    const colonIndex = auth.indexOf(':')
+    const username = colonIndex >= 0 ? auth.slice(0, colonIndex) : auth
+    const password = colonIndex >= 0 ? auth.slice(colonIndex + 1) : ''
+    return build(hostPort[0], hostPort[1], username, password)
+  }
+
+  const parts = trimmed.split(':')
+  if (parts.length === 2) {
+    return build(parts[0], parts[1])
+  }
+  if (parts.length === 3) {
+    return build(parts[0], parts[1], parts[2])
+  }
+  return build(parts[0], parts[1], parts[2], parts.slice(3).join(':'))
+}
+
+/** 出口地区筛选用的常见国家代码 ↔ 名称别名（全部小写） */
+const COUNTRY_ALIAS_MAP: Record<string, string[]> = {
+  AU: ['australia', '澳大利亚', '澳洲'],
+  US: ['united states', 'usa', '美国'],
+  GB: ['united kingdom', 'uk', 'england', '英国'],
+  CA: ['canada', '加拿大'],
+  JP: ['japan', '日本'],
+  KR: ['south korea', 'korea', '韩国'],
+  SG: ['singapore', '新加坡'],
+  DE: ['germany', '德国'],
+  FR: ['france', '法国'],
+  NL: ['netherlands', '荷兰'],
+  HK: ['hong kong', '中国香港', '香港'],
+  TW: ['taiwan', '中国台湾', '台湾'],
+  IN: ['india', '印度'],
+  BR: ['brazil', '巴西'],
+  RU: ['russia', '俄罗斯'],
+  TR: ['turkey', '土耳其'],
+  ID: ['indonesia', '印度尼西亚', '印尼'],
+  TH: ['thailand', '泰国'],
+  VN: ['vietnam', '越南'],
+}
+
+/** 判断出口国家（ISO 代码或全名）是否命中筛选串；筛选串支持逗号/空格分隔多值 */
+export function proxyCountryMatches(country: string, filter: string): boolean {
+  const tokens = String(filter || '')
+    .toLowerCase()
+    .split(/[,，\s]+/)
+    .filter(Boolean)
+  if (tokens.length === 0) {
+    return true
+  }
+  const code = String(country || '').trim()
+  if (!code) {
+    return false
+  }
+  const upper = code.toUpperCase()
+  const aliases = COUNTRY_ALIAS_MAP[upper] || []
+  const candidates = [code.toLowerCase(), upper.toLowerCase(), ...aliases.map((item) => item.toLowerCase())]
+  return tokens.some((token) => {
+    if (candidates.some((candidate) => candidate === token)) {
+      return true
+    }
+    // 只有较长的词才做包含匹配，避免 "us" 误命中 "australia"
+    return token.length >= 4 && candidates.some((candidate) => candidate.includes(token))
+  })
+}
+
 export function toDirectImportForm(proxyName: string, proxyConfig: string): DirectImportForm | null {
   try {
     const form = parseDirectProxyURL(proxyConfig)
@@ -263,7 +368,7 @@ function parseDirectImportItems(raw: string): { items: ParsedDirectImportItem[];
 
   return {
     items: lines.map((line) => ({
-      form: parseDirectProxyURL(line),
+      form: parseInlineProxyLine(line),
       groupName: '',
     })),
     defaultGroupName: '',

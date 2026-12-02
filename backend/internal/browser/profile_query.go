@@ -29,6 +29,18 @@ func (m *Manager) List() []Profile {
 	return list
 }
 
+// GetProfileSnapshot 返回实例的只读副本（不存在时 ok=false）。
+func (m *Manager) GetProfileSnapshot(profileId string) (Profile, bool) {
+	m.InitData()
+	m.Mutex.Lock()
+	defer m.Mutex.Unlock()
+	profile, ok := m.Profiles[profileId]
+	if !ok || profile == nil {
+		return Profile{}, false
+	}
+	return *profile, true
+}
+
 // ListByTag 按标签筛选配置列表
 func (m *Manager) ListByTag(tag string) []Profile {
 	tag = strings.TrimSpace(tag)

@@ -1,6 +1,6 @@
-﻿import { useState } from 'react'
+﻿import { useEffect, useState } from 'react'
 import { toast } from '../../../shared/components'
-import type { BrowserProfile, BrowserProfileCopyOptions, BrowserProfilePackageImportAction, BrowserProfilePackageImportPreview, BrowserProxy } from '../types'
+import type { BrowserProfile, BrowserProfileBatchCreateOptions, BrowserProfileCopyOptions, BrowserProfilePackageImportAction, BrowserProfilePackageImportPreview, BrowserProxy } from '../types'
 import { BrowserCoreEditorModal, BrowserListHeader, BrowserListSettingsModal } from '../components/BrowserListLayout'
 import { BatchToolbar } from '../components/BrowserListWidgets'
 import { BrowserProfilesPanel } from '../components/BrowserProfilesPanel'
@@ -10,17 +10,19 @@ import { createBrowserProfileCopyOptions, isBrowserProfileCopyOptionsValid } fro
 import { buildBrowserProfileCopyName } from '../copyName'
 import { resolveActionFeedback } from '../utils/actionErrors'
 import { BrowserListDialogs } from './browserList/BrowserListDialogs'
-import { useBrowserListDerived, useBrowserListViewState } from './browserList/useBrowserListViewState'
+import { resolveActiveFilters, useBrowserListDerived, useBrowserListViewState } from './browserList/useBrowserListViewState'
 import { useBrowserListSettings } from './browserList/useBrowserListSettings'
 import { useBrowserListData } from './browserList/useBrowserListData'
 import { useBrowserProfileActions } from './browserList/useBrowserProfileActions'
 import { warmupProfileProxyBeforeStart } from '../utils/proxyWarmup'
 import { ProfilePackagePasswordModal } from '../../backup/components/ProfilePackagePasswordModal'
 import {
+  batchCreateBrowserProfiles,
+  batchDeleteBrowserProfiles,
   copyBrowserProfile,
-  deleteBrowserProfile,
   exportBrowserProfilePackage,
   fetchBrowserProfileTrash,
+  fetchBrowserProfiles,
   importBrowserProfilePackageWithOptions,
   prepareBrowserProfilePackageImport,
   permanentlyDeleteBrowserProfile,
@@ -30,6 +32,7 @@ import {
   updateBrowserProfile,
   openUserDataDir,
 } from '../api'
+import { BatchCreateProfilesModal } from '../components/BatchCreateProfilesModal'
 
 const directProxyID = '__direct__'
 
@@ -45,6 +48,7 @@ export function BrowserListPage() {
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [batchLoading, setBatchLoading] = useState(false)
+  const [batchCreateOpen, setBatchCreateOpen] = useState(false)
   const [profilePackageBusy, setProfilePackageBusy] = useState(false)
   const [profileImportPreview, setProfileImportPreview] = useState<BrowserProfilePackageImportPreview | null>(null)
   const [pendingProfileExportIds, setPendingProfileExportIds] = useState<string[]>([])
@@ -134,6 +138,7 @@ export function BrowserListPage() {
   const {
     profiles,
     loading,
+    catalogReady,
     proxies,
     proxyVirtualGroups,
     groups,
@@ -157,7 +162,16 @@ export function BrowserListPage() {
     isProfileStopping,
     isProfileBusy,
     getProfileStatus,
-  } = useBrowserListDerived(profiles, cores, filters, startingIds, stoppingIds)
+  } = useBrowserListDerived(profiles, cores, filters, startingIds, stoppingIds, proxies, groups)
+
+  // 自愈：清掉指向已删除代理/分组/内核/标签的残留筛选（localStorage 里存的老 id 会让列表永远为空）
+  useEffect(() => {
+    if (loading || !catalogReady) return
+    const sanitized = resolveActiveFilters(filters, proxies, groups, cores, allTags)
+    if (sanitized !== filters) {
+      setFilters(sanitized)
+    }
+  }, [loading, catalogReady, filters, proxies, groups, cores, allTags, setFilters])
   const {
     handleStart,
     handleStartDirect,
@@ -194,16 +208,15 @@ export function BrowserListPage() {
     setSelectedIds(new Set())
   }
 
-  const handleBatchStart = async () => {
-    const ids = Array.from(selectedIds)
-    if (ids.length === 0) return
+  const runBatchStart = async (targets: BrowserProfile[]) => {
+    if (targets.length === 0) return
     setBatchLoading(true)
     let success = 0, pending = 0, failed = 0, skipped = 0
     const pendingMessages: string[] = []
     const failureMessages: string[] = []
-    for (const id of ids) {
-      const profile = profiles.find(p => p.profileId === id)
-      if (!profile || profile.running) {
+    for (const profile of targets) {
+      const id = profile.profileId
+      if (profile.running) {
         skipped++
         continue
       }
@@ -262,6 +275,15 @@ export function BrowserListPage() {
       toast.error(`以下实例启动失败：\n${preview.join('\n')}${more}`)
     }
     loadProfiles()
+  }
+
+  const handleBatchStart = () => {
+    const ids = Array.from(selectedIds)
+    if (ids.length === 0) return
+    const targets = ids
+      .map((id) => profiles.find((profile) => profile.profileId === id))
+      .filter((profile): profile is BrowserProfile => Boolean(profile))
+    void runBatchStart(targets)
   }
 
   const handleBatchStop = async () => {
@@ -526,15 +548,25 @@ export function BrowserListPage() {
     if (ids.length === 0) return
     setBatchLoading(true)
     try {
-      for (const id of ids) {
-        await deleteBrowserProfile(id)
-      }
+      // 运行中的实例先停止再删除，避免"库里没了、进程还在占着目录"
+      const result = await batchDeleteBrowserProfiles(ids, true)
       setSelectedIds(prev => {
         const next = new Set(prev)
         ids.forEach(id => next.delete(id))
         return next
       })
-      toast.success(ids.length > 1 ? `已删除 ${ids.length} 个实例` : '配置已删除')
+      if (result.failed > 0) {
+        const detail = result.items
+          .filter(item => !item.ok && !item.skipped)
+          .slice(0, 3)
+          .map(item => `${item.profileName || item.profileId}：${item.reason || '删除失败'}`)
+          .join('\n')
+        toast.error(`删除完成：成功 ${result.deleted} 个，失败 ${result.failed} 个${detail ? `\n${detail}` : ''}`)
+      } else if (result.skipped > 0) {
+        toast.warning(`已删除 ${result.deleted} 个实例，跳过 ${result.skipped} 个`)
+      } else {
+        toast.success(result.deleted > 1 ? `已删除 ${result.deleted} 个实例` : '配置已删除')
+      }
       setDeleteConfirm({ open: false, mode: 'single', count: 0 })
       loadProfiles()
     } catch (error: any) {
@@ -542,6 +574,36 @@ export function BrowserListPage() {
     } finally {
       setBatchLoading(false)
     }
+  }
+
+  const handleBatchCreateSubmit = async (options: BrowserProfileBatchCreateOptions, autoStart: boolean) => {
+    const result = await batchCreateBrowserProfiles(options)
+    const created = result?.created || []
+    const createdIds = created.map((item) => item.profileId)
+    if (createdIds.length > 0) {
+      const localeFailed = created.filter((item) => item.localeError).length
+      if (options.matchProxyLocale && localeFailed > 0) {
+        toast.warning(`已创建 ${createdIds.length} 个实例，其中 ${localeFailed} 个未匹配到出口地区（保留指纹自带语言/时区）`)
+      } else {
+        toast.success(
+          options.matchProxyLocale
+            ? `已创建 ${createdIds.length} 个实例，语言/时区已按代理出口匹配`
+            : `已创建 ${createdIds.length} 个实例`,
+        )
+      }
+    } else {
+      toast.warning('没有创建任何实例')
+    }
+    // 新建的实例可能被「状态 / 代理 / 分组」等残留筛选挡住，直接清空筛选，保证能看到它们
+    setFilters({ keyword: '', status: '', proxyId: '', coreId: '', tags: new Set(), kwSearch: '', groupId: '' })
+    await loadProfiles()
+    if (autoStart && createdIds.length > 0) {
+      // 用最新列表构造目标，避免刚创建的实例在旧 state 里查不到而被跳过
+      const latest = await fetchBrowserProfiles()
+      const targets = latest.filter((profile) => createdIds.includes(profile.profileId))
+      void runBatchStart(targets)
+    }
+    return { createdIds, total: createdIds.length }
   }
 
   const handleCopy = async (profileId: string) => {
@@ -615,6 +677,7 @@ export function BrowserListPage() {
         onOpenTrash={openTrashModal}
         onImportProfiles={handleImportProfiles}
         importingProfiles={profilePackageBusy}
+        onOpenBatchCreate={() => setBatchCreateOpen(true)}
         onViewModeChange={setViewMode}
       />
 
@@ -636,6 +699,10 @@ export function BrowserListPage() {
         loading={loading}
         viewMode={viewMode}
         profiles={filteredProfiles}
+        emptyText={profiles.length > 0 && filteredProfiles.length === 0 ? '没有符合筛选条件的实例' : undefined}
+        onClearFilters={profiles.length > 0 && filteredProfiles.length === 0
+          ? () => setFilters({ keyword: '', status: '', proxyId: '', coreId: '', tags: new Set(), kwSearch: '', groupId: '' })
+          : undefined}
         proxies={proxies}
         virtualGroups={proxyVirtualGroups}
         selectedIds={selectedIds}
@@ -716,6 +783,16 @@ export function BrowserListPage() {
             setCoreValidation(null)
           }
         }}
+      />
+
+      <BatchCreateProfilesModal
+        open={batchCreateOpen}
+        groups={groups}
+        cores={cores}
+        proxies={proxies}
+        allTags={allTags}
+        onClose={() => setBatchCreateOpen(false)}
+        onSubmit={handleBatchCreateSubmit}
       />
 
       <BrowserListDialogs

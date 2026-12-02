@@ -14,6 +14,7 @@ interface UseBrowserListDataOptions {
 export function useBrowserListData({ loadCores }: UseBrowserListDataOptions) {
   const [profiles, setProfiles] = useState<BrowserProfile[]>([])
   const [loading, setLoading] = useState(true)
+  const [catalogReady, setCatalogReady] = useState(false)
   const [proxies, setProxies] = useState<BrowserProxy[]>([])
   const [proxyVirtualGroups, setProxyVirtualGroups] = useState<BrowserProxyVirtualGroup[]>([])
   const [groups, setGroups] = useState<BrowserGroupWithCount[]>([])
@@ -146,6 +147,7 @@ export function useBrowserListData({ loadCores }: UseBrowserListDataOptions) {
         loadCores(),
       ]).finally(() => {
         initialLoadInFlightRef.current = false
+        setCatalogReady(true)
         if (!disposed && initialLoadQueuedRef.current) {
           initialLoadQueuedRef.current = false
           loadInitialData()
@@ -232,6 +234,7 @@ export function useBrowserListData({ loadCores }: UseBrowserListDataOptions) {
   return {
     profiles,
     loading,
+    catalogReady,
     proxies,
     proxyVirtualGroups,
     groups,

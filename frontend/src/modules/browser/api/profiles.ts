@@ -4,6 +4,11 @@ import type {
   BrowserProfile,
   BrowserFingerprintCapabilityReport,
   BrowserFingerprintCheckResult,
+  BrowserProfileBatchCreateItem,
+  BrowserProfileBatchCreateOptions,
+  BrowserProfileBatchCreateResult,
+  BrowserProfileBatchDeleteItem,
+  BrowserProfileBatchDeleteResult,
   BrowserProfileCopyOptions,
   BrowserProfileInput,
   BrowserProfilePackageExportResult,
@@ -237,6 +242,75 @@ export async function createBrowserProfile(input: BrowserProfileInput): Promise<
   return profile
 }
 
+function batchProfileNameWidth(start: number, count: number): number {
+  const width = String(start + count - 1).length
+  return width < 2 ? 2 : width
+}
+
+function assignMockBatchProxyId(proxyIds: string[], index: number, count: number, assignMode: string): string {
+  if (proxyIds.length === 0) return ''
+  if (assignMode === 'sequential' && count > 0) {
+    const slot = Math.min(proxyIds.length - 1, Math.floor((index * proxyIds.length) / count))
+    return proxyIds[slot]
+  }
+  return proxyIds[index % proxyIds.length]
+}
+
+/**
+ * 批量创建实例：按账号数 + 代理池自动分配代理，每个实例一套独立指纹参数。
+ * 后端不可用时（浏览器预览环境）退化成逐条创建。
+ */
+export async function batchCreateBrowserProfiles(
+  options: BrowserProfileBatchCreateOptions,
+): Promise<BrowserProfileBatchCreateResult> {
+  const bindings: any = await getBindings()
+  if (bindings?.BrowserProfileBatchCreate) {
+    return (await bindings.BrowserProfileBatchCreate(options)) || { total: 0, created: [], message: '' }
+  }
+
+  const pastedNames = (options.names || []).map((name) => String(name || '').trim()).filter(Boolean)
+  const count = Math.max(1, pastedNames.length > 0 ? pastedNames.length : Math.floor(options.count || 0))
+  const start = options.nameStart > 0 ? Math.floor(options.nameStart) : 1
+  const width = batchProfileNameWidth(start, count)
+  const proxyIds = (options.proxyIds || []).filter(Boolean)
+  const proxyMode = options.proxyMode || (proxyIds.length > 0 ? 'fixed' : 'direct')
+  const assignMode = String(options.proxyAssignMode || 'round_robin')
+  const created: BrowserProfileBatchCreateItem[] = []
+
+  for (let i = 0; i < count; i += 1) {
+    const proxyId = proxyMode === 'fixed' ? assignMockBatchProxyId(proxyIds, i, count, assignMode) : ''
+    const fingerprintArgs = options.fingerprints?.[i] ?? options.fingerprintArgs ?? []
+    const profileName = pastedNames[i]
+      || `${options.namePrefix || '实例'}${String(start + i).padStart(width, '0')}`
+    const profile = await createBrowserProfile({
+      profileName,
+      userDataDir: '',
+      coreId: options.coreId || '',
+      restoreLastSession: options.restoreLastSession,
+      fingerprintArgs,
+      proxyMode: proxyMode === 'dynamic' ? 'dynamic' : 'fixed',
+      proxyId,
+      proxyConfig: '',
+      proxyGroupName: proxyMode === 'dynamic' ? options.proxyGroupName || '' : undefined,
+      memoryLimitMb: options.memoryLimitMb || 0,
+      launchArgs: options.launchArgs || [],
+      tags: options.tags || [],
+      keywords: options.keywords || [],
+      groupId: options.groupId || '',
+    })
+    if (!profile) continue
+    created.push({
+      index: i + 1,
+      profileId: profile.profileId,
+      profileName: profile.profileName,
+      proxyId: profile.proxyId || '',
+      proxyMode: profile.proxyMode || '',
+      proxyGroupName: profile.proxyGroupName || '',
+    })
+  }
+  return { total: created.length, created, message: `已创建 ${created.length} 个实例` }
+}
+
 export async function updateBrowserProfile(profileId: string, input: BrowserProfileInput): Promise<BrowserProfile | null> {
   const bindings: any = await getBindings()
   if (bindings?.BrowserProfileUpdate) {
@@ -267,6 +341,48 @@ export async function deleteBrowserProfile(profileId: string): Promise<boolean> 
     item.profileId === profileId ? { ...item, deletedAt, updatedAt: deletedAt, running: false } : item
   )))
   return true
+}
+
+/**
+ * 批量删除实例（移入回收站）。
+ * stopRunning=true 时后端会先停止运行中的实例再删除，避免"库里没了、进程还在"。
+ */
+export async function batchDeleteBrowserProfiles(
+  profileIds: string[],
+  stopRunning = false,
+): Promise<BrowserProfileBatchDeleteResult> {
+  const bindings: any = await getBindings()
+  if (bindings?.BrowserProfileBatchDelete) {
+    return (await bindings.BrowserProfileBatchDelete(profileIds, stopRunning)) || {
+      total: 0,
+      deleted: 0,
+      skipped: 0,
+      failed: 0,
+      items: [],
+    }
+  }
+
+  const items: BrowserProfileBatchDeleteItem[] = []
+  for (const profileId of Array.from(new Set(profileIds.filter(Boolean)))) {
+    const profile = getMockProfiles().find((item) => item.profileId === profileId)
+    if (!profile) {
+      items.push({ profileId, profileName: '', ok: false, skipped: true, reason: '实例不存在' })
+      continue
+    }
+    if (profile.running && !stopRunning) {
+      items.push({ profileId, profileName: profile.profileName, ok: false, skipped: true, reason: '实例运行中，已跳过' })
+      continue
+    }
+    await deleteBrowserProfile(profileId)
+    items.push({ profileId, profileName: profile.profileName, ok: true, skipped: false, reason: '' })
+  }
+  return {
+    total: items.length,
+    deleted: items.filter((item) => item.ok).length,
+    skipped: items.filter((item) => item.skipped).length,
+    failed: items.filter((item) => !item.ok && !item.skipped).length,
+    items,
+  }
 }
 
 export async function restoreBrowserProfile(profileId: string): Promise<BrowserProfile | null> {

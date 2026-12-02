@@ -390,6 +390,14 @@ export function BrowserInstanceStop(arg1) {
   return window['go']['main']['App']['BrowserInstanceStop'](arg1);
 }
 
+export function BrowserProfileBatchCreate(arg1) {
+  return window['go']['main']['App']['BrowserProfileBatchCreate'](arg1);
+}
+
+export function BrowserProfileBatchDelete(arg1, arg2) {
+  return window['go']['main']['App']['BrowserProfileBatchDelete'](arg1, arg2);
+}
+
 export function BrowserProfileBatchRemoveTags(arg1, arg2) {
   return window['go']['main']['App']['BrowserProfileBatchRemoveTags'](arg1, arg2);
 }

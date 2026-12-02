@@ -15,6 +15,9 @@ import (
 var startBrowserWindowProcess = func(chromeBinaryPath string, args []string) (*exec.Cmd, error) {
 	cmd := exec.Command(chromeBinaryPath, args...)
 	cmd.Dir = filepath.Dir(chromeBinaryPath)
+	if env := browserProcessEnv(args); env != nil {
+		cmd.Env = env
+	}
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}

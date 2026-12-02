@@ -153,3 +153,6 @@ accounts.yml
 *.orig
 # Runtime lock
 app-instance.lock
+
+# Local agent data
+.workbuddy/

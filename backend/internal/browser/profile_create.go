@@ -15,6 +15,23 @@ func (m *Manager) Create(input ProfileInput) (*Profile, error) {
 	m.Mutex.Lock()
 	defer m.Mutex.Unlock()
 
+	profile, err := m.buildProfileLocked(input)
+	if err != nil {
+		log.Error("代理绑定失败", logger.F("proxy_id", strings.TrimSpace(input.ProxyId)), logger.F("error", err.Error()))
+		return nil, err
+	}
+	m.Profiles[profile.ProfileId] = profile
+	log.Info("浏览器配置创建", logger.F("profile_id", profile.ProfileId), logger.F("profile_name", input.ProfileName))
+	if err := m.SaveProfiles(); err != nil {
+		return nil, err
+	}
+	m.ensureProfileLaunchCode(profile)
+	return profile, nil
+}
+
+// buildProfileLocked 按入参构造实例对象（调用方需持有 Mutex）。
+// 只做内存构造，不写入 m.Profiles，也不做持久化，供单条创建与批量创建复用。
+func (m *Manager) buildProfileLocked(input ProfileInput) (*Profile, error) {
 	now := time.Now().Format(time.RFC3339)
 	profileId := uuid.NewString()
 	userDataDir := strings.TrimSpace(input.UserDataDir)
@@ -23,7 +40,6 @@ func (m *Manager) Create(input ProfileInput) (*Profile, error) {
 	}
 	resolvedProxy, err := m.resolveProfileProxyInput(input)
 	if err != nil {
-		log.Error("代理绑定失败", logger.F("profile_id", profileId), logger.F("proxy_id", strings.TrimSpace(input.ProxyId)), logger.F("error", err.Error()))
 		return nil, err
 	}
 	coreId := normalizeProfileCoreID(input.CoreId)
@@ -65,12 +81,6 @@ func (m *Manager) Create(input ProfileInput) (*Profile, error) {
 	} else if resolvedProxy.FallbackToDirect {
 		_ = m.bindProfileToDirectProxy(profile)
 	}
-	m.Profiles[profileId] = profile
-	log.Info("浏览器配置创建", logger.F("profile_id", profileId), logger.F("profile_name", input.ProfileName))
-	if err := m.SaveProfiles(); err != nil {
-		return nil, err
-	}
-	m.ensureProfileLaunchCode(profile)
 	return profile, nil
 }
 

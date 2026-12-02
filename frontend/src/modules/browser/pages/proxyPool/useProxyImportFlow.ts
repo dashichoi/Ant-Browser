@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { toast } from '../../../../shared/components'
 import type { BrowserProxy } from '../../types'
-import { fetchClashImportFromURL, setSourceIgnoredProxyNames } from '../../api'
+import { browserProxyBatchCheckIPHealth, fetchClashImportFromURL, setSourceIgnoredProxyNames } from '../../api'
 import {
   CHAIN_QUICK_IMPORT_TEMPLATE,
   DIRECT_QUICK_IMPORT_TEMPLATE,
@@ -18,6 +18,7 @@ import {
   parseChainImportJSON,
   parseClashImportText,
   parseDirectImportText,
+  proxyCountryMatches,
   resolveImportSourceID,
   type ChainImportForm,
   type DirectImportForm,
@@ -65,6 +66,9 @@ export function useProxyImportFlow({
   const [removedPreviewProxyNames, setRemovedPreviewProxyNames] = useState<string[]>([])
   const [importing, setImporting] = useState(false)
   const [fetchingImportUrl, setFetchingImportUrl] = useState(false)
+  // 导入后检测出口地区（仅 HTTP / SOCKS5 文本导入）：只保留命中筛选条件的节点
+  const [importVerifyCountry, setImportVerifyCountry] = useState(false)
+  const [importCountryFilter, setImportCountryFilter] = useState('')
 
   const handleRemovePreviewProxy = (proxyId: string) => {
     const target = previewList.find(item => item.proxyId === proxyId)
@@ -270,6 +274,52 @@ export function useProxyImportFlow({
         ? proxies.filter(item => (item.sourceId || '').trim() !== sourceID).concat(newProxies, keptMissing)
         : [...proxies, ...newProxies]
       await saveProxies(allProxies)
+
+      // HTTP / SOCKS5 文本导入：可选检测出口地区，并按国家筛选只保留命中项
+      let countryNote = ''
+      if (importMode === 'direct' && importVerifyCountry && newProxies.length > 0) {
+        const filter = importCountryFilter.trim()
+        try {
+          const healths = await browserProxyBatchCheckIPHealth(newProxies.map(item => item.proxyId), 8)
+          const healthById = new Map(healths.map(item => [item.proxyId, item]))
+          const keepIds = new Set<string>()
+          const droppedNames: string[] = []
+          const countryCount = new Map<string, number>()
+          for (const proxy of newProxies) {
+            const health = healthById.get(proxy.proxyId)
+            const country = (health?.country || '').trim()
+            const ok = !!health?.ok && !!country
+            if (ok) {
+              const key = country.toUpperCase()
+              countryCount.set(key, (countryCount.get(key) || 0) + 1)
+            }
+            if (ok && proxyCountryMatches(country, filter)) {
+              keepIds.add(proxy.proxyId)
+            } else if (!filter && !ok) {
+              // 没有筛选条件时保留探测失败的节点，避免误删
+              keepIds.add(proxy.proxyId)
+            } else {
+              droppedNames.push(proxy.proxyName)
+            }
+          }
+          const countrySummary = Array.from(countryCount.entries()).map(([code, n]) => `${code}×${n}`).join(' / ')
+          if (filter) {
+            const keptProxies = allProxies.filter(item => {
+              const isNew = newProxies.some(p => p.proxyId === item.proxyId)
+              return !isNew || keepIds.has(item.proxyId)
+            })
+            if (keptProxies.length !== allProxies.length) {
+              await saveProxies(keptProxies)
+            }
+            countryNote = `；出口地区 ${countrySummary || '未探测到'}，保留 ${keepIds.size} 个（${filter}）${droppedNames.length > 0 ? `，已移除 ${droppedNames.length} 个` : ''}`
+          } else if (countrySummary) {
+            countryNote = `；出口地区 ${countrySummary}`
+          }
+        } catch (error: any) {
+          countryNote = `；出口地区检测失败（${error?.message || '未知错误'}），已保留全部节点`
+        }
+      }
+
       if (isURLImport && removedPreviewProxyNames.length > 0) {
         appendSourceIgnoredProxyNames(sourceID, removedPreviewProxyNames)
         try {
@@ -294,7 +344,7 @@ export function useProxyImportFlow({
       setDirectImportForm({ ...INITIAL_DIRECT_IMPORT_FORM })
       setPreviewList([])
       setRemovedPreviewProxyNames([])
-      toast.success(`成功导入 ${newProxies.length} 个代理`)
+      toast.success(`成功导入 ${newProxies.length} 个代理${countryNote}`)
     } catch (error: any) {
       toast.error(error?.message || '导入失败')
     } finally {
@@ -316,6 +366,7 @@ export function useProxyImportFlow({
     importDnsServers, importNamePrefix, importGroupName, chainImportText, directImportText,
     chainImportForm, directImportForm, previewModalOpen, setPreviewModalOpen, previewList, removedPreviewProxyNames,
     importing, fetchingImportUrl, canParseImport, setImportText, setImportDnsServers,
+    importVerifyCountry, setImportVerifyCountry, importCountryFilter, setImportCountryFilter,
     setImportNamePrefix, setImportGroupName, setImportFetchProxyId, setChainImportText, setDirectImportText,
     setChainImportForm, setDirectImportForm, handleRemovePreviewProxy, updateChainImportHop,
     handleImportModeChange, handleFillChainTemplate, handleFillDirectTemplate, handleCopyChainTemplate,

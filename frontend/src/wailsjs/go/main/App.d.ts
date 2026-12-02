@@ -204,6 +204,10 @@ export function BrowserInstanceStatus(arg1:string):Promise<browser.Profile>;
 
 export function BrowserInstanceStop(arg1:string):Promise<browser.Profile>;
 
+export function BrowserProfileBatchCreate(arg1:backend.BrowserProfileBatchCreateOptions):Promise<backend.BrowserProfileBatchCreateResult>;
+
+export function BrowserProfileBatchDelete(arg1:Array<string>,arg2:boolean):Promise<backend.BrowserProfileBatchDeleteResult>;
+
 export function BrowserProfileBatchRemoveTags(arg1:Array<string>,arg2:Array<string>):Promise<void>;
 
 export function BrowserProfileBatchSetTags(arg1:Array<string>,arg2:Array<string>,arg3:boolean):Promise<void>;

@@ -145,3 +145,26 @@ func (m *Manager) SaveProfiles() error {
 	log.Info("浏览器配置持久化成功（文件）", logger.F("count", len(profiles)))
 	return nil
 }
+
+// SaveProfilesSubset 只持久化传入的实例（批量创建时使用，避免既有多实例被全量重复 upsert）。
+func (m *Manager) SaveProfilesSubset(profiles []*Profile) error {
+	log := logger.New("Browser")
+	if len(profiles) == 0 {
+		return nil
+	}
+	if m.ProfileDAO != nil {
+		for _, profile := range profiles {
+			if profile == nil {
+				continue
+			}
+			profile.CoreId = normalizeProfileCoreID(profile.CoreId)
+			if err := m.ProfileDAO.Upsert(profile); err != nil {
+				log.Error("实例配置持久化失败", logger.F("profile_id", profile.ProfileId), logger.F("error", err))
+				return err
+			}
+		}
+		log.Info("实例配置持久化成功", logger.F("count", len(profiles)))
+		return nil
+	}
+	return m.SaveProfiles()
+}

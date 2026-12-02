@@ -16,6 +16,9 @@ func (a *App) startBrowserProfileWithPlan(input browserStartInput, plan *browser
 
 	cmd := exec.Command(plan.chromeBinaryPath, plan.args...)
 	cmd.Dir = filepath.Dir(plan.chromeBinaryPath)
+	if env := browserProcessEnv(plan.args); env != nil {
+		cmd.Env = env
+	}
 
 	monitor, err := newBrowserProcessMonitor(cmd)
 	if err != nil {
